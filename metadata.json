@@ -1,0 +1,6 @@
+{
+  "name": "GDELT Realtime News Tracker",
+  "description": "Real-time global news feed from GDELT, automatically translated to Russian, with search, analytics and custom configurations suitable for GitHub Pages deployment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

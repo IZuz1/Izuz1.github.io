@@ -188,23 +188,35 @@ export default function GDeltDashboard() {
           translateBatch(parsedArticles);
         }
       } else {
-        // No articles found or different structure.
+        // No articles found or different structure. Auto-fallback to local backup.
         console.warn("Unexpected GDELT format or no articles. Result:", data);
-        setArticles([]);
-        setDemoMode(false);
+        const backup = fallbackPayload();
+        setArticles(backup);
+        setDemoMode(true);
         setLastRefreshed(new Date());
+        
+        let warningText = "В ответе от GDELT не обнаружено подходящих статей.";
         if (data && data.warning) {
-          setErrorString(`Предупреждение: ${data.warning}`);
-        } else {
-          setErrorString("В ответе от GDELT не обнаружено подходящих новостных статей.");
+          warningText = data.warning;
+        }
+        setErrorString(`Проблема с GDELT API (${warningText}). Автоматически загружена демонстрационная офлайн-лента.`);
+        
+        if (userConfig.autoTranslate) {
+          translateBatch(backup);
         }
       }
     } catch (e: any) {
       console.error("GDELT fetch error:", e);
-      setErrorString(`Не удалось загрузить живую ленту GDELT: ${e.message}`);
-      setArticles([]);
-      setDemoMode(false);
+      // Auto-fallback to local backup to survive loading blocks.
+      const backup = fallbackPayload();
+      setArticles(backup);
+      setDemoMode(true);
       setLastRefreshed(new Date());
+      setErrorString(`Не удалось загрузить живую ленту GDELT API: ${e.message}. Автоматически загружена демонстрационная офлайн-лента.`);
+      
+      if (userConfig.autoTranslate) {
+        translateBatch(backup);
+      }
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
@@ -170,14 +171,41 @@ function getGeminiClient(): GoogleGenAI {
 
 // Vite Server Setup for active development and production serving
 async function startServer() {
-  if (process.env.NODE_ENV !== "production") {
+  const distPath = path.join(process.cwd(), "dist");
+  const distIndexExists = fs.existsSync(path.join(distPath, "index.html"));
+  
+  console.log(`[Server] NODE_ENV is: ${process.env.NODE_ENV}`);
+  console.log(`[Server] Checking if dist/index.html exists: ${distIndexExists}`);
+
+  const isProduction = process.env.NODE_ENV === "production" && distIndexExists;
+
+  if (!isProduction) {
+    console.log("[Server] Starting in DEVELOPMENT mode with Vite dev middleware...");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
+    
+    // Mount Vite dev server middleware
     app.use(vite.middlewares);
+    
+    // Explicit transformIndexHtml fallback for single page application index resolution
+    app.use("*", async (req, res, next) => {
+      if (req.originalUrl.startsWith("/api/")) {
+        return next();
+      }
+      try {
+        const indexPath = path.join(process.cwd(), "index.html");
+        let html = fs.readFileSync(indexPath, "utf-8");
+        html = await vite.transformIndexHtml(req.originalUrl, html);
+        res.status(200).set({ "Content-Type": "text/html" }).send(html);
+      } catch (err: any) {
+        console.error("Vite html transform failed:", err);
+        next(err);
+      }
+    });
   } else {
-    const distPath = path.join(process.cwd(), "dist");
+    console.log("[Server] Starting in PRODUCTION mode serving built dist assets...");
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));

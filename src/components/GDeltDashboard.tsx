@@ -14,6 +14,7 @@ export default function GDeltDashboard() {
   const [articles, setArticles] = useState<GDeltArticle[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorString, setErrorString] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState<boolean>(false);
   
   // Custom query text
   const [customQuery, setCustomQuery] = useState<string>('');
@@ -175,6 +176,7 @@ export default function GDeltDashboard() {
         }));
         
         setArticles(parsedArticles);
+        setDemoMode(false);
         setLastRefreshed(new Date());
         
         if (data.warning) {
@@ -189,6 +191,7 @@ export default function GDeltDashboard() {
         // No articles found or different structure.
         console.warn("Unexpected GDELT format or no articles. Result:", data);
         setArticles([]);
+        setDemoMode(false);
         setLastRefreshed(new Date());
         if (data && data.warning) {
           setErrorString(`Предупреждение: ${data.warning}`);
@@ -200,9 +203,22 @@ export default function GDeltDashboard() {
       console.error("GDELT fetch error:", e);
       setErrorString(`Не удалось загрузить живую ленту GDELT: ${e.message}`);
       setArticles([]);
+      setDemoMode(false);
       setLastRefreshed(new Date());
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Explicit helper to boot demo mode on demand
+  const handleLoadDemoNews = () => {
+    const backup = fallbackPayload();
+    setArticles(backup);
+    setDemoMode(true);
+    setErrorString(null);
+    setLastRefreshed(new Date());
+    if (userConfig.autoTranslate) {
+      translateBatch(backup);
     }
   };
 
@@ -857,7 +873,7 @@ export default function GDeltDashboard() {
         <div className="lg:col-span-3 space-y-6">
           
           {/* Quick Alert on GDELT availability */}
-          {errorString && (
+          {errorString && articles.length > 0 && (
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -868,6 +884,30 @@ export default function GDeltDashboard() {
                 <p className="font-bold text-amber-800">Примечание к подключению</p>
                 <p>{errorString}</p>
               </div>
+            </motion.div>
+          )}
+
+          {/* Demo mode alert banner */}
+          {demoMode && (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="bg-[#E7F0FF] border border-[#0052CC]/20 p-4 rounded-xl text-[#0052CC] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-sm"
+            >
+              <div className="flex items-center gap-2.5">
+                <Info className="w-4 h-4 shrink-0 text-[#0052CC]" />
+                <div>
+                  <p className="font-bold">Отображаются демонстрационные офлайн-новости</p>
+                  <p className="text-[#6C757D] text-[11px] mt-0.5">Портал GDELT вернул ошибку лимита. Вы просматриваете сохраненный демонстрационный набор.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => fetchNews()}
+                className="px-3 py-1.5 bg-[#0052CC] hover:bg-[#0747A6] text-white font-bold rounded-md transition-all text-[11px] hover:cursor-pointer shadow flex items-center gap-1 shrink-0"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Живой GDELT
+              </button>
             </motion.div>
           )}
 
@@ -933,6 +973,37 @@ export default function GDeltDashboard() {
                   <RefreshCw className="w-8 h-8 text-[#0052CC] animate-spin mb-4" />
                   <p className="text-sm font-bold text-[#212529]">Загрузка живой ленты GDELT...</p>
                   <p className="text-xs text-[#6C757D] mt-1">Обычно это занимает несколько секунд благодаря прокси-серверу.</p>
+                </div>
+              ) : articles.length === 0 && errorString ? (
+                <div className="flex flex-col items-center justify-center py-16 bg-white border border-[#DEE2E6] rounded-2xl shadow-sm text-center px-6 space-y-4">
+                  <div className="p-3 bg-red-50 rounded-full text-red-500">
+                    <AlertTriangle className="w-8 h-8 shrink-0" />
+                  </div>
+                  <div className="max-w-md space-y-2">
+                    <p className="text-base font-bold text-[#212529]">Сбой при загрузке новостей GDELT</p>
+                    <p className="text-xs text-[#6C757D] leading-relaxed">
+                      Сервер GDELT API часто возвращает лимит запросов (429) или недоступность. Выгрузите демонстрационную полнофункциональную ленту новостей для проверки проекта.
+                    </p>
+                    <p className="text-xs text-red-500 font-medium bg-red-50/50 p-2 rounded border border-red-100/50 break-all">
+                      {errorString}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 pt-2">
+                    <button
+                      onClick={handleLoadDemoNews}
+                      className="px-4 py-2 bg-[#0052CC] hover:bg-[#0747A6] text-white text-xs font-bold rounded-lg shadow transition-all hover:cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Database className="w-3.5 h-3.5" />
+                      Запустить демо-новости
+                    </button>
+                    <button
+                      onClick={() => fetchNews()}
+                      className="px-4 py-2 bg-white border border-[#DEE2E6] hover:bg-[#F1F3F5] text-[#212529] text-xs font-bold rounded-lg shadow-sm transition-all hover:cursor-pointer flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Повторить попытку
+                    </button>
+                  </div>
                 </div>
               ) : filteredArticles.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 bg-white border border-[#DEE2E6] rounded-2xl shadow-sm text-center px-4">
